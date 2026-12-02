@@ -4,11 +4,14 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"mook/database"
 	"mook/utils"
@@ -24,6 +27,27 @@ type ServerInput struct {
 	Password   string   `json:"password"`
 	PrivateKey string   `json:"private_key"`
 	Tags       []string `json:"tags"`
+	// 登录后命令：终端 shell 就绪后自动执行的一行命令（如 sudo su -），留空不执行
+	LoginCommand string `json:"login_command"`
+}
+
+// loginCommandMaxLen 登录后命令的最大长度（字符数）
+const loginCommandMaxLen = 500
+
+// normalizeLoginCommand 规整并校验登录后命令：去首尾空白，只允许单行、不含控制字符。
+// 限制单行的原因：命令是「敲」进交互终端的，若第一行停在密码提示（如 sudo），
+// 后续行会被当成密码吞掉。
+func normalizeLoginCommand(raw string) (string, error) {
+	cmd := strings.TrimSpace(raw)
+	for _, r := range cmd {
+		if unicode.IsControl(r) {
+			return "", errors.New("登录后命令只能是单行，且不能包含控制字符")
+		}
+	}
+	if utf8.RuneCountInString(cmd) > loginCommandMaxLen {
+		return "", fmt.Errorf("登录后命令不能超过 %d 个字符", loginCommandMaxLen)
+	}
+	return cmd, nil
 }
 
 // GET /api/servers —— 服务器列表
@@ -158,6 +182,11 @@ func buildServer(in *ServerInput, secret string, existing *database.Server) (*da
 	if s.Name == "" || s.Host == "" {
 		return nil, errors.New("服务器名称和地址不能为空")
 	}
+	loginCmd, err := normalizeLoginCommand(in.LoginCommand)
+	if err != nil {
+		return nil, err
+	}
+	s.LoginCommand = loginCmd
 	if s.Port == 0 {
 		s.Port = 22
 	}
@@ -216,5 +245,6 @@ func toAPIServer(s *database.Server) *database.ServerAPI {
 		UpdatedAt:       s.UpdatedAt,
 		LastConnectedAt: last,
 		SortOrder:       s.SortOrder,
+		LoginCommand:    s.LoginCommand,
 	}
 }

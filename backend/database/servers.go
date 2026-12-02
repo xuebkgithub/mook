@@ -14,7 +14,7 @@ type rowScanner interface {
 // ListServers 服务器列表
 func ListServers(db *sql.DB) ([]*Server, error) {
 	rows, err := db.Query(
-		`SELECT id, name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order
+		`SELECT id, name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order, login_command
 		 FROM servers ORDER BY sort_order, id`,
 	)
 	if err != nil {
@@ -35,7 +35,7 @@ func ListServers(db *sql.DB) ([]*Server, error) {
 // GetServer 单个服务器（含加密凭据）
 func GetServer(db *sql.DB, id int64) (*Server, error) {
 	row := db.QueryRow(
-		`SELECT id, name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order
+		`SELECT id, name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order, login_command
 		 FROM servers WHERE id = ?`,
 		id,
 	)
@@ -46,10 +46,10 @@ func GetServer(db *sql.DB, id int64) (*Server, error) {
 func CreateServer(db *sql.DB, s *Server) (*Server, error) {
 	now := nowStr()
 	res, err := db.Exec(
-		`INSERT INTO servers (name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO servers (name, host, port, username, auth_type, password_enc, private_key_enc, tags, created_at, updated_at, last_connected_at, sort_order, login_command)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.Name, s.Host, s.Port, s.Username, s.AuthType, s.PasswordEnc, s.PrivateKeyEnc,
-		joinTags(s.Tags), now, now, timeStr(s.LastConnectedAt), s.SortOrder,
+		joinTags(s.Tags), now, now, timeStr(s.LastConnectedAt), s.SortOrder, s.LoginCommand,
 	)
 	if err != nil {
 		return nil, err
@@ -64,10 +64,10 @@ func CreateServer(db *sql.DB, s *Server) (*Server, error) {
 // UpdateServer 更新服务器
 func UpdateServer(db *sql.DB, s *Server) error {
 	_, err := db.Exec(
-		`UPDATE servers SET name=?, host=?, port=?, username=?, auth_type=?, password_enc=?, private_key_enc=?, tags=?, updated_at=?
+		`UPDATE servers SET name=?, host=?, port=?, username=?, auth_type=?, password_enc=?, private_key_enc=?, tags=?, login_command=?, updated_at=?
 		 WHERE id=?`,
 		s.Name, s.Host, s.Port, s.Username, s.AuthType, s.PasswordEnc, s.PrivateKeyEnc,
-		joinTags(s.Tags), nowStr(), s.ID,
+		joinTags(s.Tags), s.LoginCommand, nowStr(), s.ID,
 	)
 	return err
 }
@@ -140,7 +140,7 @@ func scanServer(row rowScanner) (*Server, error) {
 	var created, updated, lastConnected string
 	if err := row.Scan(
 		&s.ID, &s.Name, &s.Host, &s.Port, &s.Username, &s.AuthType,
-		&s.PasswordEnc, &s.PrivateKeyEnc, &s.TagsRaw, &created, &updated, &lastConnected, &s.SortOrder,
+		&s.PasswordEnc, &s.PrivateKeyEnc, &s.TagsRaw, &created, &updated, &lastConnected, &s.SortOrder, &s.LoginCommand,
 	); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound

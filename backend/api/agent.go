@@ -54,6 +54,8 @@ type agentServerJSON struct {
 	Username string   `json:"username"`
 	AuthType string   `json:"auth_type"`
 	Tags     []string `json:"tags"`
+	// 登录后命令：只读。Agent 接口不接受写入（见 agentCreateServer / agentUpdateServer）
+	LoginCommand string `json:"login_command"`
 }
 
 func toAgentServer(s *database.Server) *agentServerJSON {
@@ -64,6 +66,7 @@ func toAgentServer(s *database.Server) *agentServerJSON {
 	return &agentServerJSON{
 		ID: s.ID, Name: s.Name, Host: s.Host, Port: s.Port,
 		Username: s.Username, AuthType: s.AuthType, Tags: tags,
+		LoginCommand: s.LoginCommand,
 	}
 }
 
@@ -127,6 +130,9 @@ func agentCreateServer(db *sql.DB, secret string) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "请求格式错误")
 			return
 		}
+		// 登录后命令会在用户的终端会话里自动执行，等同于远程执行能力；
+		// servers:write 不是高危权限，因此 Agent 接口不接受该字段，只能在网页端设置。
+		in.LoginCommand = ""
 		s, err := buildServer(&in, secret, nil)
 		if err != nil {
 			logAgent(r, http.StatusBadRequest)
@@ -165,6 +171,8 @@ func agentUpdateServer(db *sql.DB, secret string) http.HandlerFunc {
 			writeErr(w, http.StatusBadRequest, "请求格式错误")
 			return
 		}
+		// Agent 接口不接受登录后命令（理由同新增），更新时保留网页端已设置的值
+		in.LoginCommand = existing.LoginCommand
 		s, err := buildServer(&in, secret, existing)
 		if err != nil {
 			logAgent(r, http.StatusBadRequest)

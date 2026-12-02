@@ -80,6 +80,7 @@ MOOK_URL=http://127.0.0.1:5866 MOOK_API_KEY=mk_... node src/index.js
 - 密钥只在创建时明文显示一次，服务端仅存 SHA-256 摘要
 - 建议按最小权限原则授权：只读场景不要勾选 `servers:write` / `servers:exec`
 - `servers:exec` 可在目标服务器上以登录用户身份执行任意命令，属高危权限，请谨慎授予
+- 服务器的「登录后命令」（`login_command`）只读：`list_servers` / `get_server` 会返回，`add_server` / `update_server` 不能设置或修改，需在网页端填写
 - 吊销密钥：设置 → 访问密钥 → 「撤销」，立即生效（不需要重启 MCP 客户端）
 - 本进程不落盘、不缓存任何凭据，stdout 只用于 MCP 协议，日志一律走 stderr
 

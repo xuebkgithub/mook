@@ -167,6 +167,12 @@ func restoreBackup(db *sql.DB, secret string) http.HandlerFunc {
 				}
 				s.PrivateKeyEnc = enc
 			}
+			// 登录后命令随备份还原；不合规（多行/控制字符/过长）的直接丢弃，不阻断还原
+			if cmd, err := normalizeLoginCommand(s.LoginCommand); err == nil {
+				s.LoginCommand = cmd
+			} else {
+				s.LoginCommand = ""
+			}
 			// 兼容旧版备份：可能只有密文（password_enc）没有明文，原样保留
 			oldID := s.ID
 			created, err := database.CreateServer(db, s)

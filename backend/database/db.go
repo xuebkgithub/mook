@@ -101,6 +101,10 @@ func migrate(db *sql.DB) error {
 	if err := ensureColumn(db, "servers", "sort_order", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("迁移表结构失败: %w", err)
 	}
+	// 登录后命令：终端 shell 就绪后自动执行的一行命令（如 sudo su -），空串表示不执行
+	if err := ensureColumn(db, "servers", "login_command", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("迁移表结构失败: %w", err)
+	}
 	if err := ensureColumn(db, "common_commands", "usage_count", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return fmt.Errorf("迁移表结构失败: %w", err)
 	}
