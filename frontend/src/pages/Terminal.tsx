@@ -32,10 +32,16 @@ interface TabInfo {
   name: string
   // 同一主机下的第几个终端（从 1 起）。同主机可开多个终端，各自是独立的 SSH 会话
   seq: number
+  // 用户自定义的标签名（双击标签重命名）；为空则用默认名
+  label?: string
 }
 
-// 标签显示名：同主机的第 2 个起带序号，如「web-01 (2)」
-const tabTitle = (t: TabInfo) => (t.seq > 1 ? `${t.name} (${t.seq})` : t.name)
+const LABEL_MAX = 30
+
+// 默认显示名：同主机的第 2 个起带序号，如「web-01 (2)」
+const defaultTitle = (t: TabInfo) => (t.seq > 1 ? `${t.name} (${t.seq})` : t.name)
+// 标签显示名：优先用自定义名
+const tabTitle = (t: TabInfo) => t.label || defaultTitle(t)
 
 // 该主机下未被占用的最小序号
 function nextSeq(tabs: TabInfo[], serverId: number): number {
@@ -71,11 +77,13 @@ function loadTabs(): TabInfo[] {
         Number.isInteger(t.seq) &&
         t.seq > 0 &&
         !out.some((o) => o.serverId === t.serverId && o.seq === t.seq)
+      const label = typeof t.label === 'string' ? t.label.trim().slice(0, LABEL_MAX) : ''
       out.push({
         key,
         serverId: t.serverId,
         name: t.name,
         seq: seqOk ? t.seq : nextSeq(out, t.serverId),
+        ...(label ? { label } : {}),
       })
     }
     return out
@@ -101,6 +109,9 @@ export default function Terminal({ serverId }: { serverId?: string }) {
     }
   })
   const [pickerOpen, setPickerOpen] = useState(false)
+  // 正在重命名的标签（双击标签名进入）
+  const [renaming, setRenaming] = useState<{ key: number; value: string } | null>(null)
+  const renameCancelled = useRef(false)
   // 左侧栏：默认打开，显示服务器信息 / 文件管理
   const [leftOpen, setLeftOpen] = useState(true)
   const [leftTab, setLeftTab] = useState<'info' | 'files'>('info')
@@ -172,6 +183,21 @@ export default function Terminal({ serverId }: { serverId?: string }) {
       return
     }
     openNew(sid, name)
+  }
+
+  // 提交重命名：留空或与默认名相同则恢复默认名。只改显示名，不影响会话
+  const commitRename = () => {
+    const r = renaming
+    setRenaming(null)
+    if (!r || renameCancelled.current) return
+    const label = r.value.trim().slice(0, LABEL_MAX)
+    setTabs((prev) =>
+      prev.map((t) => {
+        if (t.key !== r.key) return t
+        const { label: _old, ...rest } = t
+        return label && label !== defaultTitle(t) ? { ...rest, label } : rest
+      }),
+    )
   }
 
   const closeTab = (key: number) => {
@@ -263,7 +289,41 @@ export default function Terminal({ serverId }: { serverId?: string }) {
               }`}
             >
               <TerminalIcon size={13} className={i === active ? 'text-accent' : 'text-faint'} />
-              <span className="max-w-[10rem] truncate">{tabTitle(t)}</span>
+              {renaming?.key === t.key ? (
+                <input
+                  autoFocus
+                  value={renaming.value}
+                  maxLength={LABEL_MAX}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onChange={(e) => setRenaming({ key: t.key, value: e.target.value })}
+                  onClick={(e) => e.stopPropagation()}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    e.stopPropagation()
+                    if (e.nativeEvent.isComposing) return
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                    if (e.key === 'Escape') {
+                      renameCancelled.current = true
+                      e.currentTarget.blur()
+                    }
+                  }}
+                  placeholder={defaultTitle(t)}
+                  aria-label="标签名称"
+                  className="w-[10rem] rounded border border-accent/40 bg-canvas px-1.5 py-0.5 text-[13px] text-ink outline-none placeholder:text-faint"
+                />
+              ) : (
+                <span
+                  className="max-w-[10rem] truncate"
+                  title={`${tabTitle(t)}（双击重命名）`}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation()
+                    renameCancelled.current = false
+                    setRenaming({ key: t.key, value: tabTitle(t) })
+                  }}
+                >
+                  {tabTitle(t)}
+                </span>
+              )}
               <button
                 onClick={(e) => {
                   e.stopPropagation()
