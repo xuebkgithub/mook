@@ -24,6 +24,7 @@ export default function ServerForm({
           password: '',
           private_key: '',
           tags: initial.tags,
+          login_command: initial.login_command ?? '',
         }
       : {
           name: '',
@@ -34,6 +35,7 @@ export default function ServerForm({
           password: '',
           private_key: '',
           tags: [],
+          login_command: '',
         },
   )
   const [tagText, setTagText] = useState((initial?.tags ?? []).join('，'))
@@ -47,7 +49,7 @@ export default function ServerForm({
       .split(/[,，、\s]+/)
       .map((t) => t.trim())
       .filter(Boolean)
-    await onSubmit({ ...form, tags })
+    await onSubmit({ ...form, tags, login_command: form.login_command.trim() })
   }
 
   const auth = form.auth_type
@@ -156,6 +158,24 @@ export default function ServerForm({
           className="input"
           placeholder="例如：生产, 香港"
         />
+      </label>
+
+      <label className="block">
+        <span className="label">登录后命令（可选）</span>
+        <input
+          value={form.login_command}
+          onChange={(e) => set('login_command', e.target.value)}
+          className="input font-mono"
+          placeholder="例如：sudo su -"
+          maxLength={500}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+        />
+        <span className="mt-1 block text-[12px] leading-relaxed text-faint">
+          每次打开终端后自动执行一次，只支持单行。仅对终端生效，文件管理与监控仍以登录用户身份运行；sudo
+          需要密码时请在终端里手动输入。
+        </span>
       </label>
 
       <div className="flex justify-end gap-2 pt-1">

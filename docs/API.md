@@ -42,12 +42,17 @@
   "auth_type": "password",
   "password": "xxx",
   "private_key": "",
-  "tags": ["生产", "香港"]
+  "tags": ["生产", "香港"],
+  "login_command": "sudo su -"
 }
 ```
 
 - `auth_type` 为 `password` 时填写 `password`；为 `key` 时填写 `private_key`（PEM 私钥）
 - 密码 / 私钥在服务端加密存储，接口永不返回明文
+- `login_command`（可选）：登录后命令。终端 shell 就绪后自动敲入并回车，每个终端会话执行一次（重连、同主机多开都会各执行一次）。
+  只支持单行、不含控制字符、最长 500 字符；留空不执行。非凭据，明文存储并随服务器信息返回，备份 / 还原会带上。
+  只对 Web 终端生效，监控、文件管理（SFTP）、Agent 执行仍是登录用户身份；sudo 需要密码时不会自动填写。
+  Agent 接口（`/api/agent/servers`）只返回该字段，不接受写入：新增时忽略，更新时保留原值。
 
 ## 文件管理（SFTP）
 

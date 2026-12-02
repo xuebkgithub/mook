@@ -142,12 +142,32 @@ func HandleTerminal(db *sql.DB, secret string) http.HandlerFunc {
 			}
 		}()
 
+		// stdin 写入并发安全（浏览器输入与登录后命令可能同时写）
+		var stdinMu sync.Mutex
+		writeStdin := func(p []byte) {
+			stdinMu.Lock()
+			defer stdinMu.Unlock()
+			_, _ = stdin.Write(p)
+		}
+
+		// 登录后命令：等 shell 输出完欢迎信息 / 提示符后自动敲入（如 sudo su -）
+		done := make(chan struct{})
+		defer close(done)
+		activity := make(chan struct{}, 1)
+		if row.LoginCommand != "" {
+			go runLoginCommand(row.LoginCommand, activity, done, writeStdin)
+		}
+
 		// SSH stdout -> 浏览器
 		go func() {
 			buf := make([]byte, 4096)
 			for {
 				n, err := stdout.Read(buf)
 				if n > 0 {
+					select {
+					case activity <- struct{}{}:
+					default:
+					}
 					send(map[string]any{"type": "output", "data": string(buf[:n])})
 				}
 				if err != nil {
@@ -187,12 +207,52 @@ func HandleTerminal(db *sql.DB, secret string) http.HandlerFunc {
 			}
 			switch m.Type {
 			case "input":
-				_, _ = stdin.Write([]byte(m.Data))
+				writeStdin([]byte(m.Data))
 			case "resize":
 				if m.Cols > 0 && m.Rows > 0 {
 					_ = session.WindowChange(m.Rows, m.Cols)
 				}
 			}
+		}
+	}
+}
+
+// 登录后命令的发送时机
+const (
+	loginCmdFirstOutputWait = 3 * time.Second        // 最多等这么久看到 shell 的第一批输出
+	loginCmdQuiet           = 300 * time.Millisecond // 输出安静这么久视为提示符已就绪
+	loginCmdMaxWait         = 5 * time.Second        // 输出一直不停时的兜底上限
+)
+
+// runLoginCommand 在 shell 就绪后把登录后命令敲进终端（命令 + 回车），每个会话只执行一次。
+// 就绪的判断：先等到第一批输出，再等输出安静一小段时间；超时则直接发送。
+// 立刻发送也能执行，但回显会出现在欢迎信息和提示符之前，画面错乱。
+// 命令内容不写日志。
+func runLoginCommand(cmd string, activity <-chan struct{}, done <-chan struct{}, write func([]byte)) {
+	first := time.NewTimer(loginCmdFirstOutputWait)
+	defer first.Stop()
+	select {
+	case <-activity:
+	case <-first.C:
+	case <-done:
+		return
+	}
+	deadline := time.NewTimer(loginCmdMaxWait)
+	defer deadline.Stop()
+	quiet := time.NewTimer(loginCmdQuiet)
+	defer quiet.Stop()
+	for {
+		select {
+		case <-activity:
+			quiet.Reset(loginCmdQuiet)
+		case <-quiet.C:
+			write([]byte(cmd + "\r"))
+			return
+		case <-deadline.C:
+			write([]byte(cmd + "\r"))
+			return
+		case <-done:
+			return
 		}
 	}
 }

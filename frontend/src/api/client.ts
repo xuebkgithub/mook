@@ -12,6 +12,8 @@ export interface Server {
   updated_at: string
   last_connected_at: string
   sort_order: number
+  /** 登录后命令：终端连上后自动执行的一行命令，空串表示不执行 */
+  login_command: string
 }
 
 export interface ServerInput {
@@ -23,6 +25,7 @@ export interface ServerInput {
   password?: string
   private_key?: string
   tags: string[]
+  login_command: string
 }
 
 export interface AiSettings {
@@ -72,6 +75,7 @@ export interface BackupServerItem {
   password_enc?: string
   private_key_enc?: string
   tags?: string[]
+  login_command?: string
 }
 
 export interface BackupData {
